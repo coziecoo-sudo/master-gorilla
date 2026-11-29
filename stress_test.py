@@ -2,10 +2,7 @@ import yfinance as yf
 import pandas as pd
 import numpy as np
 
-def test_asset(sym, per, itv, z_th, rr=1.5):
-    df = yf.Ticker(sym).history(period=per, interval=itv)
-    if df is None or len(df) < 50:
-        return None
+def run_audit(lbl, df, z_th, rr, fp, mode="BOTH"):
     c = df['Close'].values
     h = df['High'].values
     l = df['Low'].values
@@ -63,43 +60,54 @@ def test_asset(sym, per, itv, z_th, rr=1.5):
         if pos == 0 and s[i] > 0 and s[i-1] > 0:
             z = (c[i] - m[i]) / s[i]
             pz = (c[i-1] - m[i-1]) / s[i-1]
-            if pz < -z_th and z >= -z_th and c[i] < m[i]:
+            go_l = mode != "SHORT" and pz < -z_th and z >= -z_th
+            go_s = mode != "LONG" and pz > z_th and z <= z_th
+            if go_l and c[i] < m[i]:
                 dist = c[i] - (m[i] - s[i] * 3.0)
                 if dist > 0:
                     sl = c[i] - dist
                     tp = c[i] + (dist * rr)
-                    fee = (c[i] * (rsk / dist)) * 0.0006
+                    fee = (c[i] * (rsk / dist)) * fp
                     pos = 1
-            elif pz > z_th and z <= z_th and c[i] > m[i]:
+            elif go_s and c[i] > m[i]:
                 dist = (m[i] + s[i] * 3.0) - c[i]
                 if dist > 0:
                     sl = c[i] + dist
                     tp = c[i] - (dist * rr)
-                    fee = (c[i] * (rsk / dist)) * 0.0006
+                    fee = (c[i] * (rsk / dist)) * fp
                     pos = -1
 
     tot = w + ls
     wr = round(w / tot * 100, 1) if tot > 0 else 0
     net = round(bal - 50000.0, 2)
     wd = round(min(dpnl.values()), 2) if dpnl else 0
-    days = max((df.index[-1] - df.index[0]).days, 1)
-    tpm = round(tot / days * 30.0, 1)
     ok = "PASS" if (net > 0 and mdd < 9.5 and wd > -2400) else "FAIL"
-    l1 = f"{sym} | {itv} | Z:{z_th} | {tot} tr ({tpm}/mo)"
-    l2 = f"WR:{wr}% | Net:${net} | DD:{round(mdd,1)}% | Strk:{mst} | {ok}"
+    l1 = f"{lbl} | Tr:{tot} | WR:{wr}% | Net:${net}"
+    l2 = f"DD:{round(mdd,1)}% | WD:${wd} | Strk:{mst} | {ok}"
     print(l1 + " | " + l2)
 
-assets = ["BTC-USD", "ETH-USD", "SOL-USD", "GC=F", "EURUSD=X"]
-print("=== LAB 1: 15-MIN HIGH FREQUENCY (60 DAYS) ===")
-for a in assets:
-    test_asset(a, "60d", "15m", 1.75, 1.5)
+eth = yf.Ticker("ETH-USD").history(period="730d", interval="1h")
+mid = len(eth) // 2
 
-print("\n=== LAB 2: 1-HOUR MULTI-YEAR (730 DAYS / 2 YEARS) ===")
-for a in assets:
-    test_asset(a, "730d", "1h", 1.75, 1.5)
+print("=== AUDIT 1: ETH YEAR 1 VS YEAR 2 (Z:1.75) ===")
+run_audit("ETH Year 1", eth.iloc[:mid], 1.75, 1.5, 0.0006)
+run_audit("ETH Year 2", eth.iloc[mid:], 1.75, 1.5, 0.0006)
 
-print("\n=== LAB 3: 1-HOUR AGGRESSIVE (730 DAYS / 2 YEARS) ===")
-for a in assets:
-    test_asset(a, "730d", "1h", 1.5, 1.5)
+print("\n=== AUDIT 2: ETH LONGS VS SHORTS (2 YEARS) ===")
+run_audit("ETH LONG ", eth, 1.75, 1.5, 0.0006, "LONG")
+run_audit("ETH SHORT", eth, 1.75, 1.5, 0.0006, "SHORT")
 
-print("=== LAB COMPLETE ===")
+print("\n=== AUDIT 3: ETH Z-SCORE & RR MATRIX ===")
+run_audit("Z:1.6 RR1.5", eth, 1.6, 1.5, 0.0006)
+run_audit("Z:1.75 RR1.5", eth, 1.75, 1.5, 0.0006)
+run_audit("Z:1.75 RR2.0", eth, 1.75, 2.0, 0.0006)
+run_audit("Z:1.9 RR1.5", eth, 1.9, 1.5, 0.0006)
+run_audit("Z:2.0 RR1.5", eth, 2.0, 1.5, 0.0006)
+
+print("\n=== AUDIT 4: FOREX WITH REAL FEES (0.01%) ===")
+for fx in ["EURUSD=X", "GBPUSD=X", "USDJPY=X"]:
+    f_df = yf.Ticker(fx).history(period="730d", interval="1h")
+    if len(f_df) > 50:
+        run_audit(fx, f_df, 1.75, 1.5, 0.0001)
+
+print("=== ROUND 2 COMPLETE ===")
