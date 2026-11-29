@@ -2,23 +2,36 @@ name: Master Gorilla 247 Clock
 
 on:
   schedule:
-    - cron: '0 * * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   run-gorilla:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install ccxt pandas
+        run: pip install yfinance pandas
 
       - name: Run Master Gorilla Bot
         run: python gorilla.py
+
+      - name: Save bot memory
+        run: |
+          git config user.name "Gorilla Bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add state.json
+          if ! git diff --staged --quiet; then
+            git commit -m "Update state"
+            git push
+          fi
