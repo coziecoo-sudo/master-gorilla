@@ -1,0 +1,22 @@
+name: Quant Stress Test Lab
+
+on:
+  workflow_dispatch:
+
+jobs:
+  run-lab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install quant libraries
+        run: pip install yfinance pandas numpy
+
+      - name: Run 2-Year Stress Test
+        run: python stress_test.py
